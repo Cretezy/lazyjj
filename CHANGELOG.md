@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix file diff, untrack and restore for paths that contain a backslash, such as files in sub-folders on Windows
 - Fix `ansi-to-tui` git dependency URL (moved to `ratatui/ansi-to-tui`), which broke `cargo install lazyjj` and source builds
 
 ### Added
