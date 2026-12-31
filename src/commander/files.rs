@@ -16,6 +16,17 @@ use ratatui::style::Color;
 use regex::Regex;
 use tracing::instrument;
 
+/// Build a `file:"<path>"` fileset for `path`, escaped as a jj string literal.
+///
+/// jj prints paths with `\` separators on Windows, so backslashes need escaping
+/// as well as quotes.
+fn file_fileset(path: &str) -> String {
+    format!(
+        "file:\"{}\"",
+        path.replace('\\', "\\\\").replace('"', "\\\"")
+    )
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {
     pub line: String,
@@ -151,7 +162,7 @@ impl Commander {
             path
         };
 
-        let fileset = format!("file:\"{}\"", path.replace('"', "\\\""));
+        let fileset = file_fileset(path);
         let mut args = vec!["diff", "-r", head.commit_id.as_str(), &fileset];
         args.append(&mut diff_format.get_args());
         if ignore_working_copy {
@@ -178,7 +189,7 @@ impl Commander {
             path
         };
 
-        let fileset = format!("file:\"{}\"", path.replace('"', "\\\""));
+        let fileset = file_fileset(path);
         Ok(Some(self.execute_jj_command(
             vec!["file", "untrack", &fileset],
             false,
@@ -203,7 +214,7 @@ impl Commander {
             path
         };
 
-        let fileset = format!("file:\"{}\"", path.replace('"', "\\\""));
+        let fileset = file_fileset(path);
         Ok(Some(self.execute_jj_command(
             vec!["restore", &fileset],
             false,
@@ -281,6 +292,36 @@ mod tests {
                 },]
             );
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn file_fileset_escapes_backslashes_and_quotes() {
+        assert_eq!(file_fileset("README"), r#"file:"README""#);
+        assert_eq!(file_fileset(r"src\main.rs"), r#"file:"src\\main.rs""#);
+        assert_eq!(file_fileset(r#"a"b"#), r#"file:"a\"b""#);
+    }
+
+    #[test]
+    fn get_file_diff_in_subdirectory() -> Result<()> {
+        let test_repo = TestRepo::new()?;
+        let dir = test_repo.directory.path().join("sub");
+        fs::create_dir(&dir)?;
+        fs::write(dir.join("file.txt"), b"AAA")?;
+
+        // Use the path as jj reports it, which has `\` separators on Windows
+        let head = test_repo.commander.get_current_head()?;
+        let files = test_repo.commander.get_files(&head)?;
+        let [file] = files.as_slice() else {
+            panic!("expected one file, got {files:?}");
+        };
+
+        let diff = test_repo
+            .commander
+            .get_file_diff(&head, file, &DiffFormat::Git, false)?
+            .unwrap_or_default();
+        assert!(diff.contains("+AAA"), "unexpected diff: {diff}");
 
         Ok(())
     }
